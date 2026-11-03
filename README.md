@@ -41,8 +41,8 @@ go install github.com/cv/mcs/cmd/mcs@latest   # with Go 1.27+
 ```
 
 Or download a binary for macOS, Linux or Windows from the
-[releases](https://github.com/cv/mcs/releases/latest), or build the container
-image: `docker build -t mcs .`
+[releases](https://github.com/cv/mcs/releases/latest), or pull the container image
+(linux/amd64 and linux/arm64): `docker pull ghcr.io/cv/mcs` (or build it: `docker build -t mcs .`)
 
 ## Sign in
 

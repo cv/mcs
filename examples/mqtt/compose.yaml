@@ -7,7 +7,7 @@
 #   docker compose up -d && docker compose logs -f
 services:
   mcs:
-    build: ../..
+    image: ghcr.io/cv/mcs:latest   # or pin a release (0.9.2); to build from source: build: ../..
     container_name: mcs-mqtt
     user: "1000:1000"            # the owner of ./state (id -u, id -g)
     env_file: mcs.env           # MCS_MQTT_PASSWORD (and MCS_MQTT_HOME=LAT,LON if you like)
