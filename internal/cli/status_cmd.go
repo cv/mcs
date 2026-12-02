@@ -14,6 +14,7 @@ func NewStatusCmd() *cobra.Command {
 	var jsonOutput bool
 	var refresh bool
 	var refreshWait int
+	var noEV bool
 
 	statusCmd := &cobra.Command{
 		Use:   "status",
@@ -39,9 +40,12 @@ func NewStatusCmd() *cobra.Command {
   mcs status --json
 
   # Request fresh status from vehicle (PHEV/EV only, waits up to 90 seconds)
-  mcs status --refresh`,
+  mcs status --refresh
+
+  # Gas-only vehicle: skip the EV report (no battery or climate sections)
+  mcs status --no-ev`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStatus(cmd, jsonOutput, refresh, refreshWait)
+			return runStatus(cmd, statusOptions{jsonOutput: jsonOutput, refresh: refresh, refreshWait: refreshWait, noEV: noEV})
 		},
 		SilenceUsage: true,
 	}
@@ -50,46 +54,63 @@ func NewStatusCmd() *cobra.Command {
 	statusCmd.Flags().BoolVar(&jsonOutput, "json", false, "output in JSON format")
 	statusCmd.Flags().BoolVarP(&refresh, "refresh", "r", false, "request fresh status from vehicle (PHEV/EV only)")
 	statusCmd.Flags().IntVar(&refreshWait, "refresh-wait", 90, "max seconds to wait for vehicle response")
+	statusCmd.Flags().BoolVar(&noEV, "no-ev", false, "skip the EV status report (gas-only vehicles); omits battery and climate")
+	statusCmd.MarkFlagsMutuallyExclusive("no-ev", "refresh")
 
 	return statusCmd
 }
 
+type statusOptions struct {
+	jsonOutput  bool
+	refresh     bool
+	refreshWait int
+	noEV        bool
+}
+
 // runStatus executes the status command.
-func runStatus(cmd *cobra.Command, jsonOutput bool, refresh bool, refreshWait int) error {
+func runStatus(cmd *cobra.Command, opts statusOptions) error {
 	return withVehicleClientEx(cmd.Context(), func(ctx context.Context, client *api.Client, vehicleInfo VehicleInfo) error {
+		return showStatus(ctx, cmd, &clientAdapter{Client: client}, vehicleInfo, opts)
+	})
+}
+
+func showStatus(ctx context.Context, cmd *cobra.Command, client vehicleStatusGetter, vehicleInfo VehicleInfo, opts statusOptions) error {
+	var evStatus *api.EVVehicleStatusResponse
+	if !opts.noEV {
 		// Get initial EV status (needed for refresh comparison and final display)
-		evStatus, err := client.GetEVVehicleStatus(ctx, string(vehicleInfo.InternalVIN))
+		var err error
+		evStatus, err = client.GetEVVehicleStatus(ctx, vehicleInfo.InternalVIN)
 		if err != nil {
 			return fmt.Errorf("failed to get EV status: %w", err)
 		}
 
 		// If refresh requested, trigger status refresh and poll until timestamp changes
-		if refresh {
-			evStatus, err = refreshAndWaitForStatus(ctx, cmd, client, vehicleInfo.InternalVIN, evStatus, refreshWait)
+		if opts.refresh {
+			evStatus, err = refreshAndWaitForStatus(ctx, cmd, client, vehicleInfo.InternalVIN, evStatus, opts.refreshWait)
 			if err != nil {
 				return err
 			}
 		}
+	}
 
-		// Get vehicle status
-		vehicleStatus, err := client.GetVehicleStatus(ctx, string(vehicleInfo.InternalVIN))
-		if err != nil {
-			return fmt.Errorf("failed to get vehicle status: %w", err)
-		}
+	// Get vehicle status
+	vehicleStatus, err := client.GetVehicleStatus(ctx, vehicleInfo.InternalVIN)
+	if err != nil {
+		return fmt.Errorf("failed to get vehicle status: %w", err)
+	}
 
-		// Display status
-		output, err := displayAllStatus(vehicleStatus, evStatus, vehicleInfo, jsonOutput)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), output)
+	// Display status
+	output, err := displayAllStatus(vehicleStatus, evStatus, vehicleInfo, opts.jsonOutput)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), output)
 
-		return nil
-	})
+	return nil
 }
 
 // refreshAndWaitForStatus triggers a status refresh and polls until the timestamp changes.
-func refreshAndWaitForStatus(ctx context.Context, cmd *cobra.Command, client *api.Client, internalVIN api.InternalVIN, evStatus *api.EVVehicleStatusResponse, refreshWait int) (*api.EVVehicleStatusResponse, error) {
+func refreshAndWaitForStatus(ctx context.Context, cmd *cobra.Command, client vehicleStatusGetter, internalVIN api.InternalVIN, evStatus *api.EVVehicleStatusResponse, refreshWait int) (*api.EVVehicleStatusResponse, error) {
 	initialTimestamp, err := evStatus.GetOccurrenceDate()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get occurrence date: %w", err)
@@ -99,7 +120,7 @@ func refreshAndWaitForStatus(ctx context.Context, cmd *cobra.Command, client *ap
 	_, _ = fmt.Fprintf(progress, "Current status from: %s\n", formatTimestamp(initialTimestamp))
 	_, _ = fmt.Fprintln(progress, "Requesting fresh status from vehicle...")
 
-	if err := client.RefreshVehicleStatus(ctx, string(internalVIN)); err != nil {
+	if err := client.RefreshVehicleStatus(ctx, internalVIN); err != nil {
 		return nil, fmt.Errorf("failed to refresh vehicle status: %w", err)
 	}
 
@@ -122,7 +143,7 @@ func refreshAndWaitForStatus(ctx context.Context, cmd *cobra.Command, client *ap
 			_, _ = fmt.Fprintf(progress, "Waiting for vehicle response... (%ds/%ds)\n", int(elapsed.Seconds()), refreshWait)
 
 			// Fetch new EV status
-			newEvStatus, err := client.GetEVVehicleStatus(timeoutCtx, string(internalVIN))
+			newEvStatus, err := client.GetEVVehicleStatus(timeoutCtx, internalVIN)
 			if err != nil {
 				continue // Keep trying on error
 			}

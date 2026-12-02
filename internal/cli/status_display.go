@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 
@@ -24,26 +25,23 @@ func appendFormattedSection(output *string, formatter func() (string, error)) er
 
 func displayAllStatusJSON(vehicleStatus *api.VehicleStatusResponse, evStatus *api.EVVehicleStatusResponse, vehicleInfo VehicleInfo) (string, error) {
 	hazardsOn, _ := vehicleStatus.GetHazardInfo()
-	evDate, _ := evStatus.GetOccurrenceDate()
-	var doorsDate, vehicleDate string
-	if len(vehicleStatus.AlertInfos) > 0 {
-		doorsDate = vehicleStatus.AlertInfos[0].OccurrenceDate
-	}
-	if len(vehicleStatus.RemoteInfos) > 0 {
-		vehicleDate = vehicleStatus.RemoteInfos[0].OccurrenceDate
-	}
+	doorsDate, vehicleDate := vehicleReportDates(vehicleStatus)
+	reportedAt := map[string]string{"doors": doorsDate, vehicleField: vehicleDate}
 	data := map[string]any{
-		"reported_at": map[string]string{"ev": evDate, "doors": doorsDate, vehicleField: vehicleDate},
+		"reported_at": reportedAt,
 		vehicleField:  extractVehicleInfoData(vehicleInfo),
-		"battery":     extractBatteryData(evStatus),
 		"fuel":        extractFuelData(vehicleStatus),
 		"location":    extractLocationData(vehicleStatus),
 		"tires":       extractTiresData(vehicleStatus),
 		"doors":       extractDoorsData(vehicleStatus),
 		"windows":     extractWindowsData(vehicleStatus),
 		"hazards":     hazardsOn,
-		"climate":     extractHvacData(evStatus),
 		"odometer":    extractOdometerData(vehicleStatus),
+	}
+	if evStatus != nil {
+		reportedAt["ev"], _ = evStatus.GetOccurrenceDate()
+		data["battery"] = extractBatteryData(evStatus)
+		data["climate"] = extractHvacData(evStatus)
 	}
 	jsonBytes, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
@@ -55,24 +53,10 @@ func displayAllStatusJSON(vehicleStatus *api.VehicleStatusResponse, evStatus *ap
 
 // displayAllStatusText formats all status as human-readable text.
 func displayAllStatusText(vehicleStatus *api.VehicleStatusResponse, evStatus *api.EVVehicleStatusResponse, vehicleInfo VehicleInfo) (string, error) {
-	// Get timestamp from EV status
-	occurrenceDate, err := evStatus.GetOccurrenceDate()
-	if err != nil {
-		return "", fmt.Errorf("failed to get occurrence date: %w", err)
-	}
-	timestamp := formatTimestamp(occurrenceDate)
-
-	// Extract HVAC info
-	hvacInfo, err := evStatus.GetHvacInfo()
-	if err != nil {
-		return "", fmt.Errorf("failed to get HVAC info: %w", err)
-	}
-
 	// Extract all other info
 	odometerInfo, _ := vehicleStatus.GetOdometerInfo()
 	windowsInfo, _ := vehicleStatus.GetWindowsInfo()
 	hazardsOn, _ := vehicleStatus.GetHazardInfo()
-	batteryInfo, _ := evStatus.GetBatteryInfo()
 	fuelInfo, _ := vehicleStatus.GetFuelInfo()
 	doorStatus, _ := vehicleStatus.GetDoorsInfo()
 	tireInfo, _ := vehicleStatus.GetTiresInfo()
@@ -80,14 +64,14 @@ func displayAllStatusText(vehicleStatus *api.VehicleStatusResponse, evStatus *ap
 
 	// Build vehicle header
 	output := formatVehicleHeader(vehicleInfo) + "\n"
-	output += fmt.Sprintf("Status as of %s\n\n", timestamp)
-	output += formatBatteryStatusCompact(batteryInfo) + "\n"
-	output += formatFuelStatusWithRange(fuelInfo, batteryInfo) + "\n"
-
-	if err := appendFormattedSection(&output, func() (string, error) {
-		return formatHvacStatus(hvacInfo, false)
-	}); err != nil {
-		return "", err
+	if evStatus == nil {
+		output += formatStatusAsOf(vehicleStatus) + formatFuelStatusCompact(fuelInfo) + "\n"
+	} else {
+		evSections, err := formatEVStatusSections(evStatus, fuelInfo)
+		if err != nil {
+			return "", err
+		}
+		output += evSections
 	}
 
 	if err := appendFormattedSection(&output, func() (string, error) {
@@ -125,6 +109,56 @@ func displayAllStatusText(vehicleStatus *api.VehicleStatusResponse, evStatus *ap
 		return "", err
 	}
 	output += odometerOutput
+
+	return output, nil
+}
+
+func vehicleReportDates(vehicleStatus *api.VehicleStatusResponse) (doorsDate, vehicleDate string) {
+	if len(vehicleStatus.AlertInfos) > 0 {
+		doorsDate = vehicleStatus.AlertInfos[0].OccurrenceDate
+	}
+	if len(vehicleStatus.RemoteInfos) > 0 {
+		vehicleDate = vehicleStatus.RemoteInfos[0].OccurrenceDate
+	}
+
+	return doorsDate, vehicleDate
+}
+
+func formatStatusAsOf(vehicleStatus *api.VehicleStatusResponse) string {
+	doorsDate, vehicleDate := vehicleReportDates(vehicleStatus)
+	date := cmp.Or(vehicleDate, doorsDate)
+	if date == "" {
+		return "\n"
+	}
+
+	return fmt.Sprintf("Status as of %s\n\n", formatTimestamp(date))
+}
+
+func formatEVStatusSections(evStatus *api.EVVehicleStatusResponse, fuelInfo api.FuelInfo) (string, error) {
+	// Get timestamp from EV status
+	occurrenceDate, err := evStatus.GetOccurrenceDate()
+	if err != nil {
+		return "", fmt.Errorf("failed to get occurrence date: %w", err)
+	}
+	timestamp := formatTimestamp(occurrenceDate)
+
+	// Extract HVAC info
+	hvacInfo, err := evStatus.GetHvacInfo()
+	if err != nil {
+		return "", fmt.Errorf("failed to get HVAC info: %w", err)
+	}
+
+	batteryInfo, _ := evStatus.GetBatteryInfo()
+
+	output := fmt.Sprintf("Status as of %s\n\n", timestamp)
+	output += formatBatteryStatusCompact(batteryInfo) + "\n"
+	output += formatFuelStatusWithRange(fuelInfo, batteryInfo) + "\n"
+
+	if err := appendFormattedSection(&output, func() (string, error) {
+		return formatHvacStatus(hvacInfo, false)
+	}); err != nil {
+		return "", err
+	}
 
 	return output, nil
 }
