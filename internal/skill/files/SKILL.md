@@ -36,6 +36,12 @@ Translates natural language vehicle control requests into `mcs` CLI commands.
 | "start charging", "charge the car", "plug it in" | `mcs charge start` |
 | "stop charging", "stop the charge" | `mcs charge stop` |
 
+### Hazard Lights
+| Natural Language | Command |
+|------------------|---------|
+| "flash the lights", "turn on hazard lights", "find my car with lights" | `mcs lights on` |
+| "turn off hazard lights", "stop flashing lights" | `mcs lights off` |
+
 ### Status Queries
 | Natural Language | Command |
 |------------------|---------|
@@ -45,6 +51,9 @@ Translates natural language vehicle control requests into `mcs` CLI commands.
 | "where is my car", "find my car", "car location" | `mcs status` (show location) |
 | "check tire pressure", "how are the tires" | `mcs status` (show tires section) |
 | "are the doors locked", "door status" | `mcs status` (show doors section) |
+| "refresh status", "ask the car for a fresh report" | `mcs status --refresh` |
+| "raw health report", "raw hvac setting" | `mcs raw health` / `mcs raw hvac` |
+| "run MQTT bridge for Home Assistant" | `mcs mqtt` |
 
 ## Execution Guidelines
 

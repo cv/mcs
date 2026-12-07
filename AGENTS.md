@@ -27,12 +27,15 @@ docs/images/                 README screenshots (a real Home Assistant: no VIN, 
 internal/
   api/
     auth.go                  Authentication, encryption keys, login
+    b2c.go                   Azure AD B2C authorization code + PKCE sign-in & token refresh
     client.go                API request handling with retry logic
-    control.go               Vehicle control endpoints (lock, start, etc.)
+    control.go               Vehicle control endpoints (lock, start, lights, etc.)
     crypto.go                API wrappers (base64, RSA, uses fixed IV)
     errors.go                Custom error types
     keys.go                  Encryption key storage struct
     maphelpers.go            Type-safe map accessor functions
+    reports.go               Health report and HVAC setting endpoints
+    session.go               Device session attachment and cache serialization
     types.go                 Response types and data structures
     vehicle.go               Vehicle data retrieval endpoints
   cache/
@@ -45,9 +48,12 @@ internal/
     status_display.go        Status display formatting
     status_extract.go        Data extraction for JSON output
     status_format.go         Formatting helpers
-    lock.go, engine.go       Control commands
-    charge.go, climate.go    EV/HVAC commands
-    raw.go                   Debug raw JSON output
+    confirm.go               Post-command state confirmation polling
+    lock.go, engine.go       Door lock and remote engine commands
+    charge.go, climate.go    EV charging and HVAC commands
+    lights.go                Hazard lights commands
+    raw.go                   Debug raw JSON output (status, ev, health, hvac)
+    skill.go                 Agent skill install/uninstall/path
     mqtt_cmd.go              mcs mqtt: flags, config, the Vehicle over the API client
   config/
     config.go                Config loading (TOML + env vars)
