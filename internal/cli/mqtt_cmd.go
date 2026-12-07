@@ -220,10 +220,15 @@ func runMQTT(cmd *cobra.Command, f *mqttFlags) error {
 		handler = slog.NewJSONHandler(cmd.ErrOrStderr(), nil)
 	}
 	log := slog.New(handler)
-	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	baseCtx := cmd.Context()
 	// Never a password login nor a new session: either could sign the phone out.
-	_ = os.Setenv("MCS_REFRESH_ONLY", "1")
+	var cliCfg CLIConfig
+	if prev := ConfigFromContext(baseCtx); prev != nil {
+		cliCfg = *prev
+	}
+	cliCfg.RefreshOnly = true
+	ctx, stop := signal.NotifyContext(ContextWithConfig(baseCtx, &cliCfg), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	var broker mqttd.Broker = mqttd.NewPahoBroker(cfg)
 	if cfg.DryRun {
 		broker = mqttd.PrintBroker{Out: cmd.OutOrStdout()}
@@ -236,12 +241,7 @@ func runMQTT(cmd *cobra.Command, f *mqttFlags) error {
 		return err
 	}
 	if cfg.WaitOnAuthLoss && !cfg.Once {
-		if car == nil {
-			return mqttd.New(cfg, nil, broker, log).Hold(ctx)
-		}
-		<-ctx.Done() // Run already published offline and the error
-
-		return nil
+		return mqttd.New(cfg, nil, broker, log).Hold(ctx)
 	}
 
 	return &exitError{3, err}

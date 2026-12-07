@@ -76,7 +76,10 @@ func Defaults() Config {
 	}
 }
 
-var level = regexp.MustCompile(`^[^/#+\x00]+$`)
+var (
+	level    = regexp.MustCompile(`^[^/#+\x00]+$`)
+	nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
+)
 
 // Validate checks the configuration (and normalizes Controls); every error
 // wraps ErrConfig.
@@ -118,8 +121,11 @@ func (c *Config) Has(group string) bool { return slices.Contains(c.Controls, gro
 
 // ID is the last level of the prefix, made safe for entity ids (cx90 for mazda/cx90).
 func (c *Config) ID() string {
-	last := c.Prefix[strings.LastIndex(c.Prefix, "/")+1:]
-	id := strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(last), "_"), "_")
+	_, last, ok := strings.CutLast(c.Prefix, "/")
+	if !ok {
+		last = c.Prefix
+	}
+	id := strings.Trim(nonAlnum.ReplaceAllString(strings.ToLower(last), "_"), "_")
 	if id == "" {
 		return "car"
 	}

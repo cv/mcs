@@ -191,11 +191,29 @@ func (l *Limits) Mark(key string, now time.Time) {
 	if err != nil {
 		return // kept in memory only, as when the file cannot be written
 	}
-	_ = os.MkdirAll(filepath.Dir(l.path), 0o700)
-	tmp := l.path + ".new"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, l.path)
+	dir := filepath.Dir(l.path)
+	if os.MkdirAll(dir, 0o700) != nil {
+		return
 	}
+	f, err := os.CreateTemp(dir, ".mqtt-limits-*")
+	if err != nil {
+		return
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if f.Chmod(0o600) != nil {
+		_ = f.Close()
+
+		return
+	}
+	if _, err = f.Write(b); err != nil {
+		_ = f.Close()
+
+		return
+	}
+	if f.Sync() != nil || f.Close() != nil {
+		return
+	}
+	_ = os.Rename(f.Name(), l.path)
 }
 
 // minutes rounds a wait up to whole minutes, for the status line.

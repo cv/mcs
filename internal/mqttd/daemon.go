@@ -99,7 +99,16 @@ func (d *Daemon) Run(ctx context.Context) error {
 			return nil
 		}
 		err := d.cycle(ctx)
-		if errors.Is(err, ErrAuthLost) || d.cfg.Once {
+		if errors.Is(err, ErrAuthLost) {
+			if d.cfg.WaitOnAuthLoss && !d.cfg.Once {
+				d.holdConnected(ctx)
+
+				return nil
+			}
+
+			return err
+		}
+		if d.cfg.Once {
 			return err
 		}
 		timer.Reset(d.cfg.Poll)
@@ -107,7 +116,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 }
 
 // Hold publishes the daemon offline with the lost-session error and waits until
-// ctx ends (WaitOnAuthLoss, when the session is already gone at start).
+// ctx ends (WaitOnAuthLoss, when the session is already gone at start),
+// republishing after every broker reconnect.
 func (d *Daemon) Hold(ctx context.Context) error {
 	if err := d.broker.Start(func() { signal(d.connected) }, d.onMessage); err != nil {
 		return err
@@ -119,9 +129,22 @@ func (d *Daemon) Hold(ctx context.Context) error {
 	case <-d.connected:
 	}
 	_ = d.authLost()
-	<-ctx.Done()
+	d.holdConnected(ctx)
 
 	return nil
+}
+
+// holdConnected keeps the broker link open while auth is lost, republishing
+// offline and the auth error whenever the broker reconnects.
+func (d *Daemon) holdConnected(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-d.connected:
+			_ = d.authLost()
+		}
+	}
 }
 
 func (d *Daemon) topic(sub string) string { return d.cfg.Prefix + "/" + sub }
@@ -140,7 +163,7 @@ func (d *Daemon) onMessage(topic string, payload []byte, retained bool) {
 		return
 	}
 	if topic == d.topic("refresh/set") {
-		if d.cfg.Has(GroupRefresh) && string(payload) == payloadPress {
+		if d.cfg.Has(GroupRefresh) && strings.TrimSpace(string(payload)) == payloadPress {
 			d.refresh.Store(true)
 			signal(d.wake)
 		}
@@ -387,6 +410,7 @@ func (d *Daemon) publishRefreshResult(answered bool) {
 // readHealth reads the health report and the climate setting; a failure keeps
 // the last ones.
 func (d *Daemon) readHealth(ctx context.Context) error {
+	anyOK := false
 	for _, r := range []struct {
 		name string
 		read func(context.Context) (map[string]any, error)
@@ -400,13 +424,16 @@ func (d *Daemon) readHealth(ctx context.Context) error {
 
 			continue
 		}
+		anyOK = true
 		if r.name == "hvac" {
 			d.hvac = HVACSetting(raw)
 		} else {
 			d.health = raw
 		}
 	}
-	d.healthAt = d.now()
+	if anyOK {
+		d.healthAt = d.now()
+	}
 
 	return nil
 }
@@ -420,8 +447,17 @@ func errorKind(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return "network"
+	}
+	if _, ok := errors.AsType[net.Error](err); ok {
+		return "network"
+	}
+	if inner := errors.Unwrap(err); inner != nil {
+		return fmt.Sprintf("%T", inner)
+	}
 
-	return fmt.Sprintf("%T", errors.Unwrap(err))
+	return fmt.Sprintf("%T", err)
 }
 
 // run sends one command; the result is its status line.

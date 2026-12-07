@@ -18,6 +18,9 @@ type CLIConfig struct {
 	// If empty, uses the default location (~/.cache/mcs/token.json).
 	// This is primarily used for testing to avoid setting HOME.
 	CacheFile string
+
+	// RefreshOnly disables password sign-in and new session attachment (as MCS_REFRESH_ONLY=1).
+	RefreshOnly bool
 }
 
 // cliConfigKey is the context key for CLIConfig.

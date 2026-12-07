@@ -12,6 +12,10 @@ import (
 )
 
 // createAPIClient creates an API client with cached credentials if available.
+func isRefreshOnly(cliCfg *CLIConfig) bool {
+	return os.Getenv("MCS_REFRESH_ONLY") == "1" || (cliCfg != nil && cliCfg.RefreshOnly)
+}
+
 func createAPIClient(ctx context.Context) (*api.Client, error) {
 	// Get CLI config from context.
 	cliCfg := ConfigFromContext(ctx)
@@ -28,7 +32,7 @@ func createAPIClient(ctx context.Context) (*api.Client, error) {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
 
-	refreshOnly := os.Getenv("MCS_REFRESH_ONLY") == "1"
+	refreshOnly := isRefreshOnly(cliCfg)
 	validate := cfg.Validate
 	if refreshOnly {
 		validate = cfg.ValidateRefreshOnly

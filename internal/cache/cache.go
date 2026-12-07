@@ -100,10 +100,20 @@ func SaveTo(cache *TokenCache, path string) error {
 		return fmt.Errorf("failed to create cache file: %w", err)
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
+	if err = f.Chmod(0o600); err != nil {
+		_ = f.Close()
+
+		return fmt.Errorf("failed to secure cache file: %w", err)
+	}
 	if _, err = f.Write(data); err != nil {
 		_ = f.Close()
 
 		return err
+	}
+	if err = f.Sync(); err != nil {
+		_ = f.Close()
+
+		return fmt.Errorf("failed to sync cache file: %w", err)
 	}
 	if err = f.Close(); err != nil {
 		return err
