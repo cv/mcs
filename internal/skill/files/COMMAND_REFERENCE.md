@@ -22,12 +22,14 @@ mcs status              # Full status display
 mcs status --json       # JSON output
 mcs status --refresh    # Request fresh data from vehicle (PHEV/EV)
 mcs status -r           # Short form of --refresh
+mcs status --no-ev      # Gas-only vehicles: skip the EV report
 ```
 
 **Flags:**
 - `--json` - Output in JSON format
 - `-r, --refresh` - Request fresh status from vehicle (PHEV/EV only)
 - `--refresh-wait <seconds>` - Max wait for vehicle response (default: 90)
+- `--no-ev` - Skip the EV status report; omits battery and climate. Required on gas-only vehicles, where Mazda returns error 400C04 for the EV report. Cannot be combined with `--refresh`
 
 ## Climate Commands
 

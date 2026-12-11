@@ -154,7 +154,11 @@ func formatFuelStatusWithRange(fuelInfo api.FuelInfo, batteryInfo api.BatteryInf
 			progressBar, evRange, batteryInfo.RangeKm, fuelInfo.RangeKm)
 	}
 
-	return fmt.Sprintf("FUEL: %s (%.1f km range)", progressBar, fuelInfo.RangeKm)
+	return formatFuelStatusCompact(fuelInfo)
+}
+
+func formatFuelStatusCompact(fuelInfo api.FuelInfo) string {
+	return fmt.Sprintf("FUEL: %s (%.1f km range)", ProgressBar(fuelInfo.FuelLevel, 10), fuelInfo.RangeKm)
 }
 
 // formatLocationStatus formats location status for display.

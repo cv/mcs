@@ -69,6 +69,7 @@ country = "US"    # the account's country; defaults: US, GB, JP
 mcs status              # everything, with how old each report is
 mcs status --json       # the same, as JSON
 mcs status --refresh    # ask the car for a fresh report first (EV and PHEV)
+mcs status --no-ev      # skip the EV report: gas-only cars (see below)
 
 mcs lock | unlock       # doors
 mcs start | stop        # remote engine start
@@ -77,7 +78,12 @@ mcs climate on|off      # climate
 mcs climate set --temp 21   # temperature (°C)
 mcs lights on|off       # hazard lights, to find the car
 
-mcs raw status|ev|health|hvac   # the API's raw JSON
+mcs raw status          # the API's raw JSON: vehicle status (doors, fuel, tires, location)
+mcs raw ev              # EV status (battery, charging, climate)
+mcs raw health          # health report (oil life, maintenance, warnings)
+mcs raw hvac            # remote climate setting
+mcs raw vehicle         # base info: VIN, model year, model and trim, engine,
+                        # transmission, exterior and interior colours
 mcs completion bash     # also zsh, fish, powershell
 ```
 
@@ -99,6 +105,13 @@ ODOMETER: 5,279.4 km
 
 Tire pressures are coloured by how far they are from 36 psi: green within 3,
 yellow 4 to 6, red beyond.
+
+**Gas-only cars:** use `mcs status --no-ev` (or `mcs status --no-ev --json`).
+Mazda returns an error (`400C04`) for the EV report on cars without EV
+functionality, so plain `mcs status` fails on them. `--no-ev` skips that
+request and leaves out the sections that come from it: battery and climate in
+the text, `battery`, `climate` and `reported_at.ev` in the JSON. It can't be
+combined with `--refresh`, which polls the EV report.
 
 ## Home Assistant
 
